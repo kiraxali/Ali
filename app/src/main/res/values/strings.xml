@@ -61,4 +61,13 @@
     <string name="user_label">You</string>
     <string name="assistant_label">Kira</string>
     <string name="scroll_to_bottom">Scroll to latest message</string>
+    <string name="back_label">Back</string>
+    <string name="theme_section_subtitle">Choose how Kira AI looks. Changes apply instantly and stay saved.</string>
+    <string name="theme_system_default">System default</string>
+    <string name="theme_light_desc">Bright frosted glass</string>
+    <string name="theme_dark_desc">Midnight liquid glass</string>
+    <string name="theme_system_desc">Follow your phone setting</string>
+    <string name="glass_blur_active">Liquid glass blur active on chrome</string>
+    <string name="glass_fallback_active">Solid translucent fallback active</string>
+    <string name="waiting_reply_hint">Waiting for Kira to finish…</string>
 </resources>

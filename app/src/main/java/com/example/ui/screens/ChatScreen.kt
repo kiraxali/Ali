@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -35,8 +34,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.AddComment
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -44,6 +43,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +53,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -68,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -80,20 +80,17 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.MediaProcessor
 import com.example.data.MessageRole
-import com.example.data.UserPreferences
 import com.example.ui.ChatViewModel
 import com.example.ui.ConversationsUiState
 import com.example.ui.components.AssistantMessageBubble
-import com.example.ui.components.AtmosphericGlow
 import com.example.ui.components.AttachMediaSheet
 import com.example.ui.components.ChatComposerBar
 import com.example.ui.components.ConversationsDrawerContent
 import com.example.ui.components.KiraLogoMark
-import com.example.ui.components.SettingsBottomSheet
+import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.LiquidGlassPanel
 import com.example.ui.components.UserMessageBubble
-import com.example.util.PerformanceMode
 import com.example.util.ResolvedPerformance
-import com.example.util.ThemeMode
 import com.example.util.getAppCheckDebugToken
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
@@ -102,11 +99,8 @@ import kotlinx.coroutines.launch
 fun ChatScreen(
     user: FirebaseUser?,
     viewModel: ChatViewModel,
-    preferences: UserPreferences,
     resolvedPerformance: ResolvedPerformance,
-    onPerformanceModeChange: (PerformanceMode) -> Unit,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    onSignOut: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -119,9 +113,7 @@ fun ChatScreen(
     val conversationsState by viewModel.conversationsState.collectAsStateWithLifecycle()
 
     var showAttachSheet by remember { mutableStateOf(false) }
-    var showSettingsSheet by remember { mutableStateOf(false) }
 
-    // Zero-permission Android Photo Picker
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
@@ -130,7 +122,6 @@ fun ChatScreen(
         }
     }
 
-    // Zero-permission Storage Access Framework document picker
     val documentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -152,7 +143,6 @@ fun ChatScreen(
         }
     }
 
-    // Auto-scroll smoothly when new messages appear or streaming progresses (only if near bottom)
     LaunchedEffect(chatState.messages.size, chatState.streamingText?.length) {
         if (totalItemCount > 0 && isNearBottom) {
             val target = totalItemCount - 1
@@ -179,6 +169,7 @@ fun ChatScreen(
                 user = user,
                 conversationsState = conversationsState,
                 activeConversationId = chatState.activeConversationId,
+                allowBlur = resolvedPerformance.allowBlur,
                 onNewChat = {
                     viewModel.startNewChat()
                     scope.launch { drawerState.close() }
@@ -192,57 +183,55 @@ fun ChatScreen(
                 },
                 onOpenSettings = {
                     scope.launch { drawerState.close() }
-                    showSettingsSheet = true
+                    onOpenSettings()
                 },
             )
         },
         modifier = modifier,
     ) {
-        Scaffold(
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                ChatComposerBar(
-                    draft = chatState.composerDraft,
-                    pendingAttachments = chatState.pendingAttachments,
-                    isProcessingAttachment = chatState.isProcessingAttachment,
-                    isGenerating = chatState.isGenerating,
-                    allowAnimations = resolvedPerformance.allowAnimations,
-                    onDraftChange = viewModel::onDraftChanged,
-                    onAttachClick = { showAttachSheet = true },
-                    onRemoveAttachment = viewModel::removeAttachment,
-                    onSendClick = { viewModel.sendMessage() },
-                    onStopClick = viewModel::stopGenerating,
-                )
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                // Subtle top-center ambient glow (light blur on capable phones, gradient fallback on weaker phones)
-                AtmosphericGlow(
-                    allowBlur = resolvedPerformance.allowBlur,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp)
-                        .align(Alignment.TopCenter),
-                )
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Soft luminous gradient backdrop behind frosted glass chrome (no blur on messages)
+            LiquidGlassBackdrop(allowBlur = resolvedPerformance.allowBlur)
 
-                Column(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                containerColor = Color.Transparent,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    ChatComposerBar(
+                        draft = chatState.composerDraft,
+                        pendingAttachments = chatState.pendingAttachments,
+                        isProcessingAttachment = chatState.isProcessingAttachment,
+                        isGenerating = chatState.isGenerating,
+                        allowBlur = resolvedPerformance.allowBlur,
+                        allowAnimations = resolvedPerformance.allowAnimations,
+                        onDraftChange = viewModel::onDraftChanged,
+                        onAttachClick = {
+                            if (!chatState.isGenerating) showAttachSheet = true
+                        },
+                        onRemoveAttachment = viewModel::removeAttachment,
+                        onSendClick = { viewModel.sendMessage() },
+                        onStopClick = viewModel::stopGenerating,
+                    )
+                },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
                     ChatTopBar(
                         title = activeTitle ?: stringResource(R.string.app_name),
                         showLiteBadge = resolvedPerformance.isLiteActive,
+                        allowBlur = resolvedPerformance.allowBlur,
                         onOpenDrawer = { scope.launch { drawerState.open() } },
                         onNewChat = viewModel::startNewChat,
-                        onOpenSettings = { showSettingsSheet = true },
+                        onOpenSettings = onOpenSettings,
                     )
 
                     if (chatState.errorBanner != null) {
                         val bannerMsg = chatState.errorBanner.orEmpty()
-                        val debugTokenForBanner = if (
+                        val debugToken = if (
                             BuildConfig.DEBUG &&
                             bannerMsg.contains("App Check", ignoreCase = true)
                         ) {
@@ -250,11 +239,15 @@ fun ChatScreen(
                         } else {
                             null
                         }
+                        val canRetry = chatState.failedReply != null && !chatState.isGenerating
                         ErrorBanner(
                             message = bannerMsg,
-                            actionLabel = if (!debugTokenForBanner.isNullOrBlank()) "Copy token" else null,
-                            onAction = if (!debugTokenForBanner.isNullOrBlank()) {
-                                { copyToClipboard(debugTokenForBanner) }
+                            allowBlur = resolvedPerformance.allowBlur,
+                            showRetry = canRetry,
+                            onRetry = viewModel::retryFailedReply,
+                            secondaryActionLabel = if (!debugToken.isNullOrBlank()) "Copy token" else null,
+                            onSecondaryAction = if (!debugToken.isNullOrBlank()) {
+                                { copyToClipboard(debugToken) }
                             } else {
                                 null
                             },
@@ -270,22 +263,30 @@ fun ChatScreen(
                     ) {
                         if (chatState.messages.isEmpty() && !chatState.isGenerating && !chatState.isLoadingMessages) {
                             EmptyChatWelcome(
+                                enabled = !chatState.isGenerating,
                                 onPickPhoto = {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                    )
+                                    if (!chatState.isGenerating) {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        )
+                                    }
                                 },
                                 onPickDocument = {
-                                    documentPickerLauncher.launch(MediaProcessor.SUPPORTED_DOCUMENT_MIME_TYPES)
+                                    if (!chatState.isGenerating) {
+                                        documentPickerLauncher.launch(MediaProcessor.SUPPORTED_DOCUMENT_MIME_TYPES)
+                                    }
                                 },
                                 onQuickPrompt = { prompt ->
-                                    viewModel.sendMessage(overridePrompt = prompt)
+                                    if (!chatState.isGenerating) {
+                                        viewModel.sendMessage(overridePrompt = prompt)
+                                    }
                                 },
                                 modifier = Modifier
                                     .widthIn(max = 680.dp)
                                     .fillMaxSize(),
                             )
                         } else {
+                            // Messages are never blurred so LazyColumn scrolling stays silky smooth
                             LazyColumn(
                                 state = listState,
                                 contentPadding = PaddingValues(top = 8.dp, bottom = 18.dp),
@@ -327,7 +328,6 @@ fun ChatScreen(
                             }
                         }
 
-                        // Jump-to-latest pill when scrolled up
                         val showScrollDown = !isNearBottom && totalItemCount > 0
                         if (resolvedPerformance.allowAnimations) {
                             androidx.compose.animation.AnimatedVisibility(
@@ -365,6 +365,7 @@ fun ChatScreen(
 
     if (showAttachSheet) {
         AttachMediaSheet(
+            allowBlur = resolvedPerformance.allowBlur,
             onDismiss = { showAttachSheet = false },
             onPickPhoto = {
                 photoPickerLauncher.launch(
@@ -376,30 +377,20 @@ fun ChatScreen(
             },
         )
     }
-
-    if (showSettingsSheet) {
-        SettingsBottomSheet(
-            user = user,
-            preferences = preferences,
-            resolvedPerformance = resolvedPerformance,
-            onPerformanceModeChange = onPerformanceModeChange,
-            onThemeModeChange = onThemeModeChange,
-            onSignOut = onSignOut,
-            onDismiss = { showSettingsSheet = false },
-        )
-    }
 }
 
 @Composable
 private fun ChatTopBar(
     title: String,
     showLiteBadge: Boolean,
+    allowBlur: Boolean,
     onOpenDrawer: () -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+    LiquidGlassPanel(
+        shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
+        allowBlur = allowBlur,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -482,51 +473,87 @@ private fun ChatTopBar(
 @Composable
 private fun ErrorBanner(
     message: String,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
+    allowBlur: Boolean,
+    showRetry: Boolean,
+    onRetry: () -> Unit,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
+    LiquidGlassPanel(
+        shape = RoundedCornerShape(16.dp),
+        allowBlur = allowBlur,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f))
+                .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
         ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f),
-            )
-            if (actionLabel != null && onAction != null) {
-                TextButton(
-                    onClick = onAction,
-                    modifier = Modifier.testTag("error_banner_action_button"),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("dismiss_error_button"),
                 ) {
-                    Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.dismiss_label),
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("dismiss_error_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.dismiss_label),
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.size(18.dp),
-                )
+
+            if (showRetry || (secondaryActionLabel != null && onSecondaryAction != null)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(end = 10.dp),
+                ) {
+                    if (showRetry) {
+                        TextButton(
+                            onClick = onRetry,
+                            modifier = Modifier.testTag("retry_reply_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.retry_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                    if (secondaryActionLabel != null && onSecondaryAction != null) {
+                        TextButton(
+                            onClick = onSecondaryAction,
+                            modifier = Modifier.testTag("error_banner_action_button"),
+                        ) {
+                            Text(
+                                text = secondaryActionLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -535,6 +562,7 @@ private fun ErrorBanner(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EmptyChatWelcome(
+    enabled: Boolean,
     onPickPhoto: () -> Unit,
     onPickDocument: () -> Unit,
     onQuickPrompt: (String) -> Unit,
@@ -570,24 +598,28 @@ private fun EmptyChatWelcome(
             SuggestionChipCard(
                 icon = Icons.Outlined.Description,
                 label = stringResource(R.string.suggestion_summarize),
+                enabled = enabled,
                 testTag = "suggestion_summarize_doc",
                 onClick = onPickDocument,
             )
             SuggestionChipCard(
                 icon = Icons.Outlined.PhotoCamera,
                 label = stringResource(R.string.suggestion_image),
+                enabled = enabled,
                 testTag = "suggestion_analyze_photo",
                 onClick = onPickPhoto,
             )
             SuggestionChipCard(
                 icon = Icons.Outlined.MailOutline,
                 label = stringResource(R.string.suggestion_draft),
+                enabled = enabled,
                 testTag = "suggestion_draft_email",
                 onClick = { onQuickPrompt("Help me draft a clear, polite follow-up email after a project kickoff meeting.") },
             )
             SuggestionChipCard(
                 icon = Icons.Outlined.EventNote,
                 label = stringResource(R.string.suggestion_plan),
+                enabled = enabled,
                 testTag = "suggestion_plan_week",
                 onClick = { onQuickPrompt("Give me a calm, realistic framework to plan a focused work week.") },
             )
@@ -599,40 +631,36 @@ private fun EmptyChatWelcome(
 private fun SuggestionChipCard(
     icon: ImageVector,
     label: String,
+    enabled: Boolean,
     testTag: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.62f))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
                 shape = RoundedCornerShape(16.dp),
             )
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag(testTag),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -641,7 +669,7 @@ private fun ScrollToBottomFab(onClick: () -> Unit) {
     SmallFloatingActionButton(
         onClick = onClick,
         shape = CircleShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.testTag("scroll_to_bottom_button"),
     ) {

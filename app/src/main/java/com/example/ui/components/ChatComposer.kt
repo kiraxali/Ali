@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +25,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Description
@@ -39,18 +40,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -65,6 +68,7 @@ fun ChatComposerBar(
     pendingAttachments: List<PendingAttachment>,
     isProcessingAttachment: Boolean,
     isGenerating: Boolean,
+    allowBlur: Boolean,
     allowAnimations: Boolean,
     onDraftChange: (String) -> Unit,
     onAttachClick: () -> Unit,
@@ -76,18 +80,10 @@ fun ChatComposerBar(
     val canSend = !isGenerating && !isProcessingAttachment &&
         (draft.isNotBlank() || pendingAttachments.isNotEmpty())
 
-    Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            ),
+    LiquidGlassPanel(
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        allowBlur = allowBlur,
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
@@ -136,10 +132,10 @@ fun ChatComposerBar(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 4.dp)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.56f))
                     .border(
                         width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                         shape = RoundedCornerShape(26.dp),
                     )
                     .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -156,7 +152,7 @@ fun ChatComposerBar(
                         tint = if (!isGenerating) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                         },
                         modifier = Modifier.size(24.dp),
                     )
@@ -169,7 +165,11 @@ fun ChatComposerBar(
                 ) {
                     if (draft.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.composer_placeholder),
+                            text = if (isGenerating) {
+                                stringResource(R.string.waiting_reply_hint)
+                            } else {
+                                stringResource(R.string.composer_placeholder)
+                            },
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -183,6 +183,12 @@ fun ChatComposerBar(
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (canSend) onSendClick()
+                            },
+                        ),
                         maxLines = 5,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -220,7 +226,7 @@ fun ChatComposerBar(
                                 if (canSend) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
                                 },
                             )
                             .clickable(enabled = canSend, onClick = onSendClick)
@@ -258,7 +264,7 @@ private fun PendingAttachmentStrip(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f))
                     .border(
                         width = 1.dp,
                         color = MaterialTheme.colorScheme.outlineVariant,
@@ -336,6 +342,7 @@ private fun PendingAttachmentStrip(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttachMediaSheet(
+    allowBlur: Boolean,
     onDismiss: () -> Unit,
     onPickPhoto: () -> Unit,
     onPickDocument: () -> Unit,
@@ -344,43 +351,59 @@ fun AttachMediaSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = Color.Transparent,
+        dragHandle = null,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        LiquidGlassPanel(
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            allowBlur = allowBlur,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = stringResource(R.string.attach_file),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-            AttachOptionCard(
-                icon = Icons.Outlined.PhotoLibrary,
-                title = stringResource(R.string.attach_photo_title),
-                subtitle = stringResource(R.string.attach_photo_subtitle),
-                accent = MaterialTheme.colorScheme.secondary,
-                testTag = "pick_photo_option",
-                onClick = {
-                    onDismiss()
-                    onPickPhoto()
-                },
-            )
-            AttachOptionCard(
-                icon = Icons.Outlined.Description,
-                title = stringResource(R.string.attach_document_title),
-                subtitle = stringResource(R.string.attach_document_subtitle),
-                accent = MaterialTheme.colorScheme.tertiary,
-                testTag = "pick_document_option",
-                onClick = {
-                    onDismiss()
-                    onPickDocument()
-                },
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                        .align(Alignment.CenterHorizontally),
+                )
+                Text(
+                    text = stringResource(R.string.attach_file),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                )
+                AttachOptionCard(
+                    icon = Icons.Outlined.PhotoLibrary,
+                    title = stringResource(R.string.attach_photo_title),
+                    subtitle = stringResource(R.string.attach_photo_subtitle),
+                    accent = MaterialTheme.colorScheme.secondary,
+                    testTag = "pick_photo_option",
+                    onClick = {
+                        onDismiss()
+                        onPickPhoto()
+                    },
+                )
+                AttachOptionCard(
+                    icon = Icons.Outlined.Description,
+                    title = stringResource(R.string.attach_document_title),
+                    subtitle = stringResource(R.string.attach_document_subtitle),
+                    accent = MaterialTheme.colorScheme.tertiary,
+                    testTag = "pick_document_option",
+                    onClick = {
+                        onDismiss()
+                        onPickDocument()
+                    },
+                )
+                Spacer(Modifier.height(6.dp))
+            }
         }
     }
 }
@@ -390,57 +413,51 @@ private fun AttachOptionCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     testTag: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(18.dp),
             )
-            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -18,6 +18,7 @@ import com.example.util.ResolvedPerformance
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "ChatViewModel"
 
@@ -36,6 +38,14 @@ sealed interface ConversationsUiState {
     data class Success(val conversations: List<Conversation>) : ConversationsUiState
     data class Error(val message: String) : ConversationsUiState
 }
+
+data class FailedReplyRequest(
+    val conversationId: String,
+    val modelMessageId: String,
+    val historyMessages: List<ChatMessage>,
+    val promptText: String,
+    val attachments: List<PendingAttachment>,
+)
 
 data class ChatScreenState(
     val activeConversationId: String? = null,
@@ -47,6 +57,7 @@ data class ChatScreenState(
     val streamingText: String? = null,
     val streamingMessageId: String? = null,
     val errorBanner: String? = null,
+    val failedReply: FailedReplyRequest? = null,
     val composerDraft: String = "",
 )
 
@@ -83,11 +94,12 @@ class ChatViewModel(
     }
 
     fun dismissError() {
-        _state.update { it.copy(errorBanner = null) }
+        _state.update { it.copy(errorBanner = null, failedReply = null) }
     }
 
     fun startNewChat() {
         generationJob?.cancel()
+        generationJob = null
         messagesJob?.cancel()
         _state.update {
             ChatScreenState(
@@ -104,6 +116,7 @@ class ChatViewModel(
             return
         }
         generationJob?.cancel()
+        generationJob = null
         messagesJob?.cancel()
         _state.update {
             it.copy(
@@ -114,6 +127,7 @@ class ChatViewModel(
                 streamingText = null,
                 streamingMessageId = null,
                 errorBanner = null,
+                failedReply = null,
             )
         }
         observeConversationMessages(conversationId)
@@ -148,6 +162,7 @@ class ChatViewModel(
     }
 
     fun addImageAttachment(context: Context, uri: Uri, performance: ResolvedPerformance) {
+        if (_state.value.isGenerating) return
         if (_state.value.pendingAttachments.size >= MediaProcessor.MAX_ATTACHMENTS) {
             _state.update { it.copy(errorBanner = "You can attach up to 5 files per message.") }
             return
@@ -164,6 +179,7 @@ class ChatViewModel(
     }
 
     fun addDocumentAttachment(context: Context, uri: Uri) {
+        if (_state.value.isGenerating) return
         if (_state.value.pendingAttachments.size >= MediaProcessor.MAX_ATTACHMENTS) {
             _state.update { it.copy(errorBanner = "You can attach up to 5 files per message.") }
             return
@@ -211,7 +227,10 @@ class ChatViewModel(
 
     fun sendMessage(overridePrompt: String? = null) {
         val current = _state.value
-        if (current.isGenerating || current.isProcessingAttachment) return
+        // Strictly block sending a new message while Kira is still replying
+        if (current.isGenerating || generationJob?.isActive == true || current.isProcessingAttachment) {
+            return
+        }
 
         val prompt = (overridePrompt ?: current.composerDraft).trim()
         val attachments = current.pendingAttachments
@@ -230,7 +249,6 @@ class ChatViewModel(
             )
         }
 
-        // Optimistically clear composer & display user turn while Firestore confirms
         val optimisticUserMsg = ChatMessage(
             id = userMessageId,
             conversationId = conversationId,
@@ -239,6 +257,14 @@ class ChatViewModel(
             attachmentNames = attachmentMeta.map { it.name },
             attachmentTypes = attachmentMeta.map { it.type.name },
             attachmentSizesBytes = attachmentMeta.map { it.sizeBytes },
+        )
+
+        val request = FailedReplyRequest(
+            conversationId = conversationId,
+            modelMessageId = modelMessageId,
+            historyMessages = priorHistory,
+            promptText = prompt,
+            attachments = attachments,
         )
 
         _state.update {
@@ -251,6 +277,7 @@ class ChatViewModel(
                 streamingText = "",
                 streamingMessageId = modelMessageId,
                 errorBanner = null,
+                failedReply = null,
             )
         }
 
@@ -259,7 +286,6 @@ class ChatViewModel(
         }
 
         generationJob = viewModelScope.launch {
-            // 1. Persist user message in Firestore
             val saveUserResult = if (isNewConversation) {
                 val title = prompt.ifBlank { attachments.firstOrNull()?.displayName ?: "New chat" }
                 chatRepository.createConversationWithFirstMessage(
@@ -285,101 +311,127 @@ class ChatViewModel(
                 }
             }
 
-            // 2. Stream AI reply via Firebase AI Logic with split-timeout failover
-            try {
-                val reply = aiService.streamReply(
-                    historyMessages = priorHistory,
-                    promptText = prompt,
-                    attachments = attachments,
-                    onChunk = { accumulated ->
-                        _state.update { currentState ->
-                            if (currentState.streamingMessageId == modelMessageId) {
-                                currentState.copy(streamingText = accumulated)
-                            } else {
-                                currentState
-                            }
-                        }
-                    },
-                )
+            executeReplyStream(request)
+        }
+    }
 
-                if (reply.isNotBlank()) {
-                    // Optimistic append while waiting for Firestore snapshot confirmation
-                    val completedModelMsg = ChatMessage(
-                        id = modelMessageId,
-                        conversationId = conversationId,
-                        role = MessageRole.MODEL.name,
-                        text = reply,
-                    )
-                    _state.update { st ->
-                        val alreadyPresent = st.messages.any { it.id == modelMessageId }
-                        st.copy(
-                            messages = if (alreadyPresent) st.messages else st.messages + completedModelMsg,
-                            isGenerating = false,
-                            streamingText = null,
-                            streamingMessageId = null,
-                        )
-                    }
-                    chatRepository.appendMessage(
-                        conversationId = conversationId,
-                        messageId = modelMessageId,
-                        role = MessageRole.MODEL,
-                        text = reply,
-                    ).onFailure { error ->
-                        _state.update {
-                            it.copy(errorBanner = error.message ?: "Reply shown, but failed to save to history.")
+    fun retryFailedReply() {
+        val current = _state.value
+        val failed = current.failedReply ?: return
+        if (current.isGenerating || generationJob?.isActive == true) return
+
+        val freshRequest = failed.copy(modelMessageId = chatRepository.newId("msg"))
+        _state.update {
+            it.copy(
+                isGenerating = true,
+                streamingText = "",
+                streamingMessageId = freshRequest.modelMessageId,
+                errorBanner = null,
+                failedReply = null,
+            )
+        }
+
+        generationJob = viewModelScope.launch {
+            executeReplyStream(freshRequest)
+        }
+    }
+
+    private suspend fun executeReplyStream(request: FailedReplyRequest) {
+        try {
+            val reply = aiService.streamReply(
+                historyMessages = request.historyMessages,
+                promptText = request.promptText,
+                attachments = request.attachments,
+                onChunk = { accumulated ->
+                    _state.update { currentState ->
+                        if (currentState.streamingMessageId == request.modelMessageId) {
+                            currentState.copy(streamingText = accumulated)
+                        } else {
+                            currentState
                         }
                     }
-                } else {
+                },
+            )
+
+            if (reply.isNotBlank()) {
+                val completedModelMsg = ChatMessage(
+                    id = request.modelMessageId,
+                    conversationId = request.conversationId,
+                    role = MessageRole.MODEL.name,
+                    text = reply,
+                )
+                _state.update { st ->
+                    val alreadyPresent = st.messages.any { it.id == request.modelMessageId }
+                    st.copy(
+                        messages = if (alreadyPresent) st.messages else st.messages + completedModelMsg,
+                        isGenerating = false,
+                        streamingText = null,
+                        streamingMessageId = null,
+                        failedReply = null,
+                    )
+                }
+                chatRepository.appendMessage(
+                    conversationId = request.conversationId,
+                    messageId = request.modelMessageId,
+                    role = MessageRole.MODEL,
+                    text = reply,
+                ).onFailure { error ->
                     _state.update {
-                        it.copy(
-                            isGenerating = false,
-                            streamingText = null,
-                            streamingMessageId = null,
-                            errorBanner = "Kira returned an empty response. Please try again.",
-                        )
+                        it.copy(errorBanner = error.message ?: "Reply shown, but failed to save to history.")
                     }
                 }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "AI streaming timed out", e)
+            } else {
                 _state.update {
                     it.copy(
                         isGenerating = false,
                         streamingText = null,
                         streamingMessageId = null,
-                        errorBanner = "Response timed out. Please check your connection and try again.",
+                        errorBanner = "Kira returned an empty response.",
+                        failedReply = request,
                     )
                 }
-            } catch (e: CancellationException) {
-                val partial = _state.value.streamingText.orEmpty().trim()
-                _state.update {
-                    it.copy(
-                        isGenerating = false,
-                        streamingText = null,
-                        streamingMessageId = null,
+            }
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "AI streaming timed out", e)
+            _state.update {
+                it.copy(
+                    isGenerating = false,
+                    streamingText = null,
+                    streamingMessageId = null,
+                    errorBanner = "Response timed out. Tap Retry to try again.",
+                    failedReply = request,
+                )
+            }
+        } catch (e: CancellationException) {
+            val partial = _state.value.streamingText.orEmpty().trim()
+            _state.update {
+                it.copy(
+                    isGenerating = false,
+                    streamingText = null,
+                    streamingMessageId = null,
+                )
+            }
+            if (partial.isNotEmpty()) {
+                withContext(NonCancellable) {
+                    chatRepository.appendMessage(
+                        conversationId = request.conversationId,
+                        messageId = request.modelMessageId,
+                        role = MessageRole.MODEL,
+                        text = partial,
                     )
                 }
-                if (partial.isNotEmpty()) {
-                    // Save partial reply in NonCancellable so stopping mid-stream doesn't discard it.
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                        chatRepository.appendMessage(
-                            conversationId = conversationId,
-                            messageId = modelMessageId,
-                            role = MessageRole.MODEL,
-                            text = partial,
-                        )
-                    }
-                }
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "AI streaming failed", e)
-                _state.update {
-                    it.copy(
-                        isGenerating = false,
-                        streamingText = null,
-                        streamingMessageId = null,
-                        errorBanner = e.localizedMessage ?: "Generation failed. Please try again.",
-                    )
-                }
+            }
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "AI streaming failed", e)
+            _state.update {
+                it.copy(
+                    isGenerating = false,
+                    streamingText = null,
+                    streamingMessageId = null,
+                    errorBanner = e.localizedMessage ?: "Reply failed. Tap Retry to try again.",
+                    failedReply = request,
+                )
             }
         }
     }
