@@ -8,7 +8,7 @@ on:
       - master
 
 jobs:
-  build-apk:
+  build-release-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -30,8 +30,6 @@ jobs:
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
             "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-37" || true
-          else
-            echo "sdkmanager not found at $SDK_ROOT; relying on pre-installed SDK."
           fi
 
       - name: Restore google-services.json
@@ -43,35 +41,56 @@ jobs:
             echo "app/google-services.json is already present."
           elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
           elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
           else
-            echo "::error::Missing app/google-services.json. Add its contents as a GitHub Actions repository secret named GOOGLE_SERVICES_JSON (Settings -> Secrets and variables -> Actions)."
+            echo "::error::Missing app/google-services.json. Add it as a repository secret named GOOGLE_SERVICES_JSON."
             exit 1
           fi
 
-      - name: Prepare debug keystore
+      - name: Cache release keystore across builds
+        uses: actions/cache@v4
+        with:
+          path: my-upload-key.jks
+          key: kira-ai-release-keystore-v1
+
+      - name: Prepare release keystore
         env:
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
-            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
-          elif [ ! -f debug.keystore ]; then
+          STORE_PW="${RELEASE_STORE_PASSWORD:-kiraReleaseStore2026}"
+          KEY_PW="${RELEASE_KEY_PASSWORD:-$STORE_PW}"
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            echo "Restored release keystore from RELEASE_KEYSTORE_BASE64 secret."
+          elif [ -f my-upload-key.jks ]; then
+            echo "Reusing cached release keystore."
+          else
             keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
+              -keystore my-upload-key.jks \
+              -storepass "$STORE_PW" \
+              -alias upload \
+              -keypass "$KEY_PW" \
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "WARNING: Generated a new debug keystore. Register its SHA-1 in Firebase Console for Google Sign-In:"
-            keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
+              -dname "CN=Kira AI,O=Kira AI,C=US"
           fi
+          echo "KEYSTORE_PATH=$PWD/my-upload-key.jks" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$STORE_PW" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PW" >> "$GITHUB_ENV"
+          SHA_INFO="$(keytool -list -v -keystore my-upload-key.jks -alias upload -storepass "$STORE_PW" -keypass "$KEY_PW" | grep -E 'SHA1:|SHA256:')"
+          echo "$SHA_INFO"
+          {
+            echo "### Kira AI Release APK Signing Fingerprints (One-Time Setup)"
+            echo "Add both once to **Firebase Console → Project settings → com.aistudio.kiraai.krmxvp → Add fingerprint**:"
+            echo '```'
+            echo "$SHA_INFO"
+            echo '```'
+            echo "Release APKs use **reCAPTCHA Enterprise App Check** automatically — no per-device debug tokens needed."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -79,12 +98,12 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug
+      - name: Build Release APK
+        run: ./gradlew :app:assembleRelease
 
-      - name: Upload Kira AI APK artifact
+      - name: Upload Kira AI Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kira-ai-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: kira-ai-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
