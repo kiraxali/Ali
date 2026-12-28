@@ -55,6 +55,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.MediaProcessor
 import com.example.data.MessageRole
@@ -92,6 +94,7 @@ import com.example.ui.components.UserMessageBubble
 import com.example.util.PerformanceMode
 import com.example.util.ResolvedPerformance
 import com.example.util.ThemeMode
+import com.example.util.getAppCheckDebugToken
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
 
@@ -238,8 +241,23 @@ fun ChatScreen(
                     )
 
                     if (chatState.errorBanner != null) {
+                        val bannerMsg = chatState.errorBanner.orEmpty()
+                        val debugTokenForBanner = if (
+                            BuildConfig.DEBUG &&
+                            bannerMsg.contains("App Check", ignoreCase = true)
+                        ) {
+                            getAppCheckDebugToken(context)
+                        } else {
+                            null
+                        }
                         ErrorBanner(
-                            message = chatState.errorBanner.orEmpty(),
+                            message = bannerMsg,
+                            actionLabel = if (!debugTokenForBanner.isNullOrBlank()) "Copy token" else null,
+                            onAction = if (!debugTokenForBanner.isNullOrBlank()) {
+                                { copyToClipboard(debugTokenForBanner) }
+                            } else {
+                                null
+                            },
                             onDismiss = viewModel::dismissError,
                         )
                     }
@@ -464,6 +482,8 @@ private fun ChatTopBar(
 @Composable
 private fun ErrorBanner(
     message: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     Surface(
@@ -485,6 +505,18 @@ private fun ErrorBanner(
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
             )
+            if (actionLabel != null && onAction != null) {
+                TextButton(
+                    onClick = onAction,
+                    modifier = Modifier.testTag("error_banner_action_button"),
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("dismiss_error_button"),
