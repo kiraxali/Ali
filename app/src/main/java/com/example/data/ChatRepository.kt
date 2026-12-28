@@ -151,6 +151,7 @@ class ChatRepository(private val db: FirebaseFirestore) {
         role: MessageRole,
         text: String,
         attachments: List<AttachmentMeta> = emptyList(),
+        timings: ReplyTimings? = null,
     ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/conversations/$conversationId/messages/$messageId"
         return try {
@@ -171,6 +172,7 @@ class ChatRepository(private val db: FirebaseFirestore) {
                 role = role,
                 text = safeText,
                 attachments = boundedAttachments,
+                timings = timings,
             )
             val preview = buildPreview(safeText, boundedAttachments)
 
@@ -225,17 +227,30 @@ class ChatRepository(private val db: FirebaseFirestore) {
         role: MessageRole,
         text: String,
         attachments: List<AttachmentMeta>,
-    ): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "conversationId" to conversationId,
-        "role" to role.name,
-        "text" to text,
-        "attachmentNames" to attachments.map { it.name.take(160) },
-        "attachmentTypes" to attachments.map { it.type.name },
-        "attachmentSizesBytes" to attachments.map { it.sizeBytes.coerceAtLeast(0L) },
-        "createdAt" to FieldValue.serverTimestamp(),
-        "updatedAt" to FieldValue.serverTimestamp(),
-    )
+        timings: ReplyTimings? = null,
+    ): Map<String, Any> {
+        val payload = mutableMapOf<String, Any>(
+            "userId" to uid,
+            "conversationId" to conversationId,
+            "role" to role.name,
+            "text" to text,
+            "attachmentNames" to attachments.map { it.name.take(160) },
+            "attachmentTypes" to attachments.map { it.type.name },
+            "attachmentSizesBytes" to attachments.map { it.sizeBytes.coerceAtLeast(0L) },
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp(),
+        )
+        if (timings != null) {
+            timings.requestSentMs?.let { payload["requestSentMs"] = it.coerceIn(0L, MAX_TIMING_MS) }
+            timings.firstWordsMs?.let { payload["firstWordsMs"] = it.coerceIn(0L, MAX_TIMING_MS) }
+            timings.totalMs?.let { payload["totalMs"] = it.coerceIn(0L, MAX_TIMING_MS) }
+            payload["retriedFallback"] = timings.retriedFallback
+            if (timings.modelUsed.isNotBlank()) {
+                payload["modelUsed"] = timings.modelUsed.take(64)
+            }
+        }
+        return payload
+    }
 
     private fun sanitizeTitle(raw: String): String {
         val cleaned = raw.trim().replace(Regex("\\s+"), " ")
@@ -255,5 +270,6 @@ class ChatRepository(private val db: FirebaseFirestore) {
     companion object {
         const val MAX_ATTACHMENTS = 5
         const val MAX_MESSAGE_TEXT = 30_000
+        const val MAX_TIMING_MS = 600_000L
     }
 }

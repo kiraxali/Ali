@@ -307,6 +307,7 @@ fun ChatScreen(
                                             text = message.text,
                                             isStreaming = false,
                                             allowAnimations = resolvedPerformance.allowAnimations,
+                                            timings = message.replyTimings,
                                             onCopy = copyToClipboard,
                                         )
                                     }
@@ -321,6 +322,7 @@ fun ChatScreen(
                                             text = chatState.streamingText.orEmpty(),
                                             isStreaming = true,
                                             allowAnimations = resolvedPerformance.allowAnimations,
+                                            timings = chatState.streamingTimings,
                                             onCopy = copyToClipboard,
                                         )
                                     }

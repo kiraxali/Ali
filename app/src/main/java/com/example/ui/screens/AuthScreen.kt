@@ -42,16 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
@@ -80,38 +76,59 @@ fun AuthScreen(
         )
     }
 
-    val heroPreviewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_auth_hero_1798465264218)
-    } else {
-        null
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0B101B)),
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF2E1B7D),
+                        Color(0xFF1B1245),
+                        Color(0xFF0B091A),
+                        Color(0xFF0A2A3B),
+                    ),
+                ),
+            ),
     ) {
-        // Full-bleed frosted ribbon artwork in upper backdrop
-        AsyncImage(
-            model = R.drawable.img_auth_hero_1798465264218,
-            contentDescription = stringResource(R.string.auth_hero_desc),
-            placeholder = heroPreviewPainter,
-            error = heroPreviewPainter,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+        // Luminous violet glow (top-left) and aqua-cyan glow (bottom-right) echoing the logo
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF6433DE).copy(alpha = 0.48f),
+                            Color.Transparent,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(180f, 220f),
+                        radius = 900f,
+                    ),
+                ),
         )
-
-        // Editorial vignette blending artwork cleanly into midnight navy lower canvas
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF19B1D5).copy(alpha = 0.28f),
+                            Color.Transparent,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(920f, 1850f),
+                        radius = 860f,
+                    ),
+                ),
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to Color(0xFF0B101B).copy(alpha = 0.20f),
-                            0.42f to Color(0xFF0B101B).copy(alpha = 0.62f),
-                            0.72f to Color(0xFF0B101B).copy(alpha = 0.94f),
-                            1.0f to Color(0xFF0B101B),
+                            0.0f to Color(0xFF0B091A).copy(alpha = 0.10f),
+                            0.55f to Color(0xFF0B091A).copy(alpha = 0.52f),
+                            0.85f to Color(0xFF0B091A).copy(alpha = 0.88f),
+                            1.0f to Color(0xFF0B091A),
                         ),
                     ),
                 ),
@@ -129,13 +146,18 @@ fun AuthScreen(
             Spacer(Modifier.weight(1f))
 
             KiraLogoMark(
-                size = 86.dp,
-                cornerRadius = 24.dp,
+                size = 96.dp,
+                cornerRadius = 30.dp,
                 showBorder = false,
                 modifier = Modifier.border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(24.dp),
+                    width = 1.25.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.55f),
+                            Color(0xFF38C8EA).copy(alpha = 0.35f),
+                        ),
+                    ),
+                    shape = RoundedCornerShape(30.dp),
                 ),
             )
 
@@ -144,7 +166,7 @@ fun AuthScreen(
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.displaySmall,
-                color = Color(0xFFF8FAFC),
+                color = Color(0xFFF6F4FF),
                 textAlign = TextAlign.Center,
             )
 
@@ -153,7 +175,7 @@ fun AuthScreen(
             Text(
                 text = stringResource(R.string.kira_tagline),
                 style = MaterialTheme.typography.bodyLarge,
-                color = Color(0xFFCBD5E1),
+                color = Color(0xFFD5CEF2),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 300.dp),
             )
@@ -214,9 +236,9 @@ fun AuthScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.White,
-                    contentColor = Color(0xFF0F172A),
+                    contentColor = Color(0xFF171133),
                     disabledContainerColor = Color.White.copy(alpha = 0.7f),
-                    disabledContentColor = Color(0xFF334155),
+                    disabledContentColor = Color(0xFF3E3563),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -226,14 +248,14 @@ fun AuthScreen(
                 if (isSigningIn) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
-                        color = Color(0xFF3B5BFD),
+                        color = Color(0xFF6433DE),
                         strokeWidth = 2.5.dp,
                     )
                 } else {
                     Text(
                         text = "G",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF3B5BFD),
+                        color = Color(0xFF6433DE),
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
@@ -253,14 +275,14 @@ fun AuthScreen(
                 Icon(
                     imageVector = Icons.Outlined.Lock,
                     contentDescription = null,
-                    tint = Color(0xFF94A3B8),
+                    tint = Color(0xFFB5AFD1),
                     modifier = Modifier.size(14.dp),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.sign_in_security_note),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8),
+                    color = Color(0xFFB5AFD1),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -275,21 +297,21 @@ private fun FeaturePill(icon: ImageVector, label: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(999.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
             .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color(0xFF2DD4BF),
+            tint = Color(0xFF38C8EA),
             modifier = Modifier.size(14.dp),
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFFE2E8F0),
+            color = Color(0xFFECE8FF),
         )
     }
 }

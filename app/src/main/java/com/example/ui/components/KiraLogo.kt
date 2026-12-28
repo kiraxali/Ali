@@ -27,12 +27,12 @@ import com.example.R
 fun KiraLogoMark(
     size: Dp,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = size * 0.28f,
+    cornerRadius: Dp = size * 0.30f,
     showBorder: Boolean = true,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_kira_logo_1798465264476)
+        painterResource(R.drawable.ic_kira_brand_logo)
     } else {
         null
     }
@@ -41,12 +41,17 @@ fun KiraLogoMark(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.primary)
             .then(
                 if (showBorder) {
                     Modifier.border(
                         width = 1.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.55f),
+                                Color.White.copy(alpha = 0.16f),
+                            ),
+                        ),
                         shape = shape,
                     )
                 } else {
@@ -56,7 +61,7 @@ fun KiraLogoMark(
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(
-            model = R.drawable.img_kira_logo_1798465264476,
+            model = R.drawable.ic_kira_brand_logo,
             contentDescription = stringResource(R.string.auth_logo_desc),
             placeholder = previewPainter,
             error = previewPainter,
@@ -74,8 +79,8 @@ fun KiraLogoMark(
 fun AtmosphericGlow(
     allowBlur: Boolean,
     modifier: Modifier = Modifier,
-    tintA: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-    tintB: Color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
+    tintA: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+    tintB: Color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
 ) {
     val blurModifier = if (allowBlur) Modifier.blur(28.dp) else Modifier
     Box(

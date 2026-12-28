@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -18,9 +19,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Soft multi-stop gradient backdrop with optional Gaussian-blurred light orbs
- * so frosted liquid glass chrome refracts subtle color in both Light and Dark themes.
- * Uses pure static radial gradients on devices that cannot blur.
+ * Soft multi-stop gradient backdrop echoing the Kira AI frosted logo aura
+ * (Royal Indigo -> Violet -> Indigo-Blue -> Aqua Cyan) with optional Gaussian-blurred orbs.
+ * Falls back to crisp static gradients on devices that cannot blur.
  */
 @Composable
 fun LiquidGlassBackdrop(
@@ -30,26 +31,43 @@ fun LiquidGlassBackdrop(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val baseBrush = if (isDark) {
-        Brush.verticalGradient(
+        Brush.linearGradient(
             colors = listOf(
-                Color(0xFF0A1020),
-                Color(0xFF0D1426),
-                Color(0xFF090E1A),
+                Color(0xFF0D0921),
+                Color(0xFF100C28),
+                Color(0xFF081421),
             ),
+            start = Offset(0f, 0f),
+            end = Offset(1080f, 2200f),
         )
     } else {
-        Brush.verticalGradient(
+        Brush.linearGradient(
             colors = listOf(
-                Color(0xFFEAF0FC),
-                Color(0xFFF3F6FC),
-                Color(0xFFE7EFFA),
+                Color(0xFFEEEBFC),
+                Color(0xFFF5F4FD),
+                Color(0xFFE6F5FA),
             ),
+            start = Offset(0f, 0f),
+            end = Offset(1080f, 2200f),
         )
     }
 
-    val orbTopLeft = if (isDark) Color(0xFF3B5BFD).copy(alpha = 0.24f) else Color(0xFF6B85FF).copy(alpha = 0.22f)
-    val orbTopRight = if (isDark) Color(0xFF14B8A6).copy(alpha = 0.18f) else Color(0xFF2DD4BF).copy(alpha = 0.20f)
-    val orbBottom = if (isDark) Color(0xFF4F46E5).copy(alpha = 0.16f) else Color(0xFF818CF8).copy(alpha = 0.16f)
+    // Orbs mirror the exact diagonal palette of the user's K-sparkle logo
+    val orbTopLeft = if (isDark) {
+        Color(0xFF6433DE).copy(alpha = 0.28f)
+    } else {
+        Color(0xFF7B57E8).copy(alpha = 0.21f)
+    }
+    val orbMidRight = if (isDark) {
+        Color(0xFF4A65E1).copy(alpha = 0.20f)
+    } else {
+        Color(0xFF6280EE).copy(alpha = 0.16f)
+    }
+    val orbBottomCyan = if (isDark) {
+        Color(0xFF19B1D5).copy(alpha = 0.20f)
+    } else {
+        Color(0xFF19B1D5).copy(alpha = 0.18f)
+    }
 
     Box(
         modifier = modifier
@@ -58,7 +76,7 @@ fun LiquidGlassBackdrop(
     ) {
         // Only the soft backdrop layer is blurred on capable phones — never the messages or text.
         val orbModifier = if (allowBlur) {
-            Modifier.fillMaxSize().blur(48.dp)
+            Modifier.fillMaxSize().blur(52.dp)
         } else {
             Modifier.fillMaxSize()
         }
@@ -66,26 +84,26 @@ fun LiquidGlassBackdrop(
             modifier = orbModifier.background(
                 Brush.radialGradient(
                     colors = listOf(orbTopLeft, Color.Transparent),
-                    center = androidx.compose.ui.geometry.Offset(180f, 120f),
-                    radius = 700f,
+                    center = Offset(160f, 140f),
+                    radius = 780f,
                 ),
             ),
         )
         Box(
             modifier = orbModifier.background(
                 Brush.radialGradient(
-                    colors = listOf(orbTopRight, Color.Transparent),
-                    center = androidx.compose.ui.geometry.Offset(920f, 260f),
-                    radius = 640f,
+                    colors = listOf(orbMidRight, Color.Transparent),
+                    center = Offset(940f, 380f),
+                    radius = 680f,
                 ),
             ),
         )
         Box(
             modifier = orbModifier.background(
                 Brush.radialGradient(
-                    colors = listOf(orbBottom, Color.Transparent),
-                    center = androidx.compose.ui.geometry.Offset(540f, 1900f),
-                    radius = 860f,
+                    colors = listOf(orbBottomCyan, Color.Transparent),
+                    center = Offset(860f, 1980f),
+                    radius = 900f,
                 ),
             ),
         )
@@ -93,9 +111,10 @@ fun LiquidGlassBackdrop(
 }
 
 /**
- * Liquid glass panel with a frosted translucent layer, subtle specular highlight sheen,
- * and crisp thin light border. Falls back to a solid translucent panel on phones that can't blur.
- * Text and icons remain completely sharp because blur is applied only to the backdrop layer.
+ * Liquid glass panel with a frosted translucent fill, subtle top specular sheen,
+ * and crisp thin light rim mirroring the frosted circle inside the Kira AI logo.
+ * Falls back to a solid translucent panel on phones that can't blur.
+ * Text and icons stay completely sharp because blur is applied only to the backdrop layer.
  */
 @Composable
 fun LiquidGlassPanel(
@@ -112,15 +131,15 @@ fun LiquidGlassPanel(
         if (isDark) {
             Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF1A2540).copy(alpha = 0.68f),
-                    Color(0xFF11192E).copy(alpha = 0.58f),
+                    Color(0xFF211A47).copy(alpha = 0.66f),
+                    Color(0xFF14112E).copy(alpha = 0.58f),
                 ),
             )
         } else {
             Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 0.78f),
-                    Color(0xFFF4F7FD).copy(alpha = 0.66f),
+                    Color(0xFFF3F1FC).copy(alpha = 0.64f),
                 ),
             )
         }
@@ -129,15 +148,15 @@ fun LiquidGlassPanel(
         if (isDark) {
             Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF162036).copy(alpha = 0.90f),
-                    Color(0xFF10182B).copy(alpha = 0.88f),
+                    Color(0xFF1D173F).copy(alpha = 0.90f),
+                    Color(0xFF130F2B).copy(alpha = 0.88f),
                 ),
             )
         } else {
             Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 0.92f),
-                    Color(0xFFF2F6FC).copy(alpha = 0.89f),
+                    Color(0xFFF2EFFC).copy(alpha = 0.89f),
                 ),
             )
         }
@@ -146,17 +165,17 @@ fun LiquidGlassPanel(
     val borderBrush = if (isDark) {
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.24f),
-                Color.White.copy(alpha = 0.08f),
-                Color(0xFF7C96FF).copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.30f),
+                Color(0xFF9C84FF).copy(alpha = 0.14f),
+                Color(0xFF38C8EA).copy(alpha = 0.18f),
             ),
         )
     } else {
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.95f),
-                Color(0xFF94A3B8).copy(alpha = 0.26f),
-                Color.White.copy(alpha = 0.75f),
+                Color.White.copy(alpha = 0.96f),
+                Color(0xFFBBA8FF).copy(alpha = 0.30f),
+                Color(0xFF38C8EA).copy(alpha = 0.24f),
             ),
         )
     }
@@ -164,14 +183,14 @@ fun LiquidGlassPanel(
     val sheenBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.07f),
+                Color.White.copy(alpha = 0.08f),
                 Color.Transparent,
             ),
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.52f),
+                Color.White.copy(alpha = 0.56f),
                 Color.Transparent,
             ),
         )

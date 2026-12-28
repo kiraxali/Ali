@@ -72,7 +72,12 @@ service cloud.firestore {
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
-             data.updatedAt <= request.time;
+             data.updatedAt <= request.time &&
+             (!('requestSentMs' in data) || (data.requestSentMs is int && data.requestSentMs >= 0 && data.requestSentMs <= 600000)) &&
+             (!('firstWordsMs' in data) || (data.firstWordsMs is int && data.firstWordsMs >= 0 && data.firstWordsMs <= 600000)) &&
+             (!('totalMs' in data) || (data.totalMs is int && data.totalMs >= 0 && data.totalMs <= 600000)) &&
+             (!('retriedFallback' in data) || data.retriedFallback is bool) &&
+             (!('modelUsed' in data) || (data.modelUsed is string && data.modelUsed.size() <= 64));
     }
 
     match /users/{userId}/conversations/{conversationId} {
@@ -139,6 +144,11 @@ service cloud.firestore {
                            'attachmentNames',
                            'attachmentTypes',
                            'attachmentSizesBytes',
+                           'requestSentMs',
+                           'firstWordsMs',
+                           'totalMs',
+                           'retriedFallback',
+                           'modelUsed',
                            'createdAt',
                            'updatedAt'
                          ]) &&

@@ -50,6 +50,11 @@ data class ChatMessage(
     val attachmentNames: List<String> = emptyList(),
     val attachmentTypes: List<String> = emptyList(),
     val attachmentSizesBytes: List<Long> = emptyList(),
+    val requestSentMs: Long? = null,
+    val firstWordsMs: Long? = null,
+    val totalMs: Long? = null,
+    val retriedFallback: Boolean? = null,
+    val modelUsed: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
@@ -64,7 +69,33 @@ data class ChatMessage(
                 sizeBytes = attachmentSizesBytes.getOrNull(idx) ?: 0L,
             )
         }
+
+    val replyTimings: ReplyTimings?
+        get() {
+            val sent = requestSentMs
+            val first = firstWordsMs
+            val total = totalMs
+            return if (sent != null || first != null || total != null) {
+                ReplyTimings(
+                    requestSentMs = sent,
+                    firstWordsMs = first,
+                    totalMs = total,
+                    retriedFallback = retriedFallback == true,
+                    modelUsed = modelUsed.orEmpty(),
+                )
+            } else {
+                null
+            }
+        }
 }
+
+data class ReplyTimings(
+    val requestSentMs: Long? = null,
+    val firstWordsMs: Long? = null,
+    val totalMs: Long? = null,
+    val retriedFallback: Boolean = false,
+    val modelUsed: String = "",
+)
 
 data class AttachmentMeta(
     val name: String,
@@ -116,4 +147,13 @@ fun formatFileSize(bytes: Long): String {
     if (kb < 1024.0) return String.format(java.util.Locale.US, "%.0f KB", kb)
     val mb = kb / 1024.0
     return String.format(java.util.Locale.US, "%.1f MB", mb)
+}
+
+fun formatDurationMs(ms: Long): String {
+    val safe = ms.coerceAtLeast(0L)
+    return if (safe < 1000L) {
+        "$safe ms"
+    } else {
+        String.format(java.util.Locale.US, "%.1f s", safe / 1000.0)
+    }
 }

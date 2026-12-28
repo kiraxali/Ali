@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,9 +15,11 @@ import com.example.data.MediaProcessor
 import com.example.data.MediaResult
 import com.example.data.MessageRole
 import com.example.data.PendingAttachment
+import com.example.data.ReplyTimings
 import com.example.util.ResolvedPerformance
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
@@ -56,6 +59,7 @@ data class ChatScreenState(
     val isGenerating: Boolean = false,
     val streamingText: String? = null,
     val streamingMessageId: String? = null,
+    val streamingTimings: ReplyTimings? = null,
     val errorBanner: String? = null,
     val failedReply: FailedReplyRequest? = null,
     val composerDraft: String = "",
@@ -65,6 +69,13 @@ class ChatViewModel(
     private val chatRepository: ChatRepository,
     private val aiService: KiraAiService = KiraAiService(),
 ) : ViewModel() {
+
+    init {
+        // Initialize lazy model wrappers off the main thread so message #1 doesn't pay SDK init overhead.
+        viewModelScope.launch(Dispatchers.IO) {
+            aiService.warmUp()
+        }
+    }
 
     val conversationsState: StateFlow<ConversationsUiState> =
         chatRepository.observeConversations()
@@ -88,6 +99,7 @@ class ChatViewModel(
 
     private var messagesJob: Job? = null
     private var generationJob: Job? = null
+    private var pendingUserSaveJob: Job? = null
 
     fun onDraftChanged(text: String) {
         _state.update { it.copy(composerDraft = text) }
@@ -126,6 +138,7 @@ class ChatViewModel(
                 isGenerating = false,
                 streamingText = null,
                 streamingMessageId = null,
+                streamingTimings = null,
                 errorBanner = null,
                 failedReply = null,
             )
@@ -236,6 +249,7 @@ class ChatViewModel(
         val attachments = current.pendingAttachments
         if (prompt.isEmpty() && attachments.isEmpty()) return
 
+        val requestStartMs = SystemClock.elapsedRealtime()
         val isNewConversation = current.activeConversationId == null
         val conversationId = current.activeConversationId ?: chatRepository.newId("conv")
         val userMessageId = chatRepository.newId("msg")
@@ -276,6 +290,7 @@ class ChatViewModel(
                 isGenerating = true,
                 streamingText = "",
                 streamingMessageId = modelMessageId,
+                streamingTimings = null,
                 errorBanner = null,
                 failedReply = null,
             )
@@ -285,7 +300,8 @@ class ChatViewModel(
             observeConversationMessages(conversationId)
         }
 
-        generationJob = viewModelScope.launch {
+        // Persist the user message in parallel so Firestore latency never delays Gemini dispatch.
+        val saveJob = viewModelScope.launch {
             val saveUserResult = if (isNewConversation) {
                 val title = prompt.ifBlank { attachments.firstOrNull()?.displayName ?: "New chat" }
                 chatRepository.createConversationWithFirstMessage(
@@ -304,14 +320,20 @@ class ChatViewModel(
                     attachments = attachmentMeta,
                 )
             }
-
             saveUserResult.onFailure { error ->
                 _state.update {
                     it.copy(errorBanner = error.message ?: "Could not save message to cloud history.")
                 }
             }
+        }
+        pendingUserSaveJob = saveJob
 
-            executeReplyStream(request)
+        generationJob = viewModelScope.launch {
+            executeReplyStream(
+                request = request,
+                requestStartMs = requestStartMs,
+                userSaveJob = saveJob,
+            )
         }
     }
 
@@ -320,28 +342,50 @@ class ChatViewModel(
         val failed = current.failedReply ?: return
         if (current.isGenerating || generationJob?.isActive == true) return
 
+        val requestStartMs = SystemClock.elapsedRealtime()
         val freshRequest = failed.copy(modelMessageId = chatRepository.newId("msg"))
+        val existingSaveJob = pendingUserSaveJob
+
         _state.update {
             it.copy(
                 isGenerating = true,
                 streamingText = "",
                 streamingMessageId = freshRequest.modelMessageId,
+                streamingTimings = null,
                 errorBanner = null,
                 failedReply = null,
             )
         }
 
         generationJob = viewModelScope.launch {
-            executeReplyStream(freshRequest)
+            executeReplyStream(
+                request = freshRequest,
+                requestStartMs = requestStartMs,
+                userSaveJob = existingSaveJob,
+            )
         }
     }
 
-    private suspend fun executeReplyStream(request: FailedReplyRequest) {
+    private suspend fun executeReplyStream(
+        request: FailedReplyRequest,
+        requestStartMs: Long,
+        userSaveJob: Job?,
+    ) {
         try {
-            val reply = aiService.streamReply(
+            val result = aiService.streamReply(
+                requestStartMs = requestStartMs,
                 historyMessages = request.historyMessages,
                 promptText = request.promptText,
                 attachments = request.attachments,
+                onTimingsUpdate = { timings ->
+                    _state.update { currentState ->
+                        if (currentState.streamingMessageId == request.modelMessageId) {
+                            currentState.copy(streamingTimings = timings)
+                        } else {
+                            currentState
+                        }
+                    }
+                },
                 onChunk = { accumulated ->
                     _state.update { currentState ->
                         if (currentState.streamingMessageId == request.modelMessageId) {
@@ -353,12 +397,20 @@ class ChatViewModel(
                 },
             )
 
+            val reply = result.text
+            val timings = result.timings
+
             if (reply.isNotBlank()) {
                 val completedModelMsg = ChatMessage(
                     id = request.modelMessageId,
                     conversationId = request.conversationId,
                     role = MessageRole.MODEL.name,
                     text = reply,
+                    requestSentMs = timings.requestSentMs,
+                    firstWordsMs = timings.firstWordsMs,
+                    totalMs = timings.totalMs,
+                    retriedFallback = timings.retriedFallback,
+                    modelUsed = timings.modelUsed,
                 )
                 _state.update { st ->
                     val alreadyPresent = st.messages.any { it.id == request.modelMessageId }
@@ -367,14 +419,19 @@ class ChatViewModel(
                         isGenerating = false,
                         streamingText = null,
                         streamingMessageId = null,
+                        streamingTimings = null,
                         failedReply = null,
                     )
                 }
+                // Wait for the parallel user-message/conversation batch to finish before saving the model message
+                // so Firestore's existsAfter(conversation) rule always passes on new conversations.
+                userSaveJob?.join()
                 chatRepository.appendMessage(
                     conversationId = request.conversationId,
                     messageId = request.modelMessageId,
                     role = MessageRole.MODEL,
                     text = reply,
+                    timings = timings,
                 ).onFailure { error ->
                     _state.update {
                         it.copy(errorBanner = error.message ?: "Reply shown, but failed to save to history.")
@@ -386,6 +443,7 @@ class ChatViewModel(
                         isGenerating = false,
                         streamingText = null,
                         streamingMessageId = null,
+                        streamingTimings = null,
                         errorBanner = "Kira returned an empty response.",
                         failedReply = request,
                     )
@@ -398,26 +456,33 @@ class ChatViewModel(
                     isGenerating = false,
                     streamingText = null,
                     streamingMessageId = null,
+                    streamingTimings = null,
                     errorBanner = "Response timed out. Tap Retry to try again.",
                     failedReply = request,
                 )
             }
         } catch (e: CancellationException) {
             val partial = _state.value.streamingText.orEmpty().trim()
+            val partialTimings = _state.value.streamingTimings?.copy(
+                totalMs = (SystemClock.elapsedRealtime() - requestStartMs).coerceAtLeast(0L),
+            )
             _state.update {
                 it.copy(
                     isGenerating = false,
                     streamingText = null,
                     streamingMessageId = null,
+                    streamingTimings = null,
                 )
             }
             if (partial.isNotEmpty()) {
                 withContext(NonCancellable) {
+                    userSaveJob?.join()
                     chatRepository.appendMessage(
                         conversationId = request.conversationId,
                         messageId = request.modelMessageId,
                         role = MessageRole.MODEL,
                         text = partial,
+                        timings = partialTimings,
                     )
                 }
             }
@@ -429,6 +494,7 @@ class ChatViewModel(
                     isGenerating = false,
                     streamingText = null,
                     streamingMessageId = null,
+                    streamingTimings = null,
                     errorBanner = e.localizedMessage ?: "Reply failed. Tap Retry to try again.",
                     failedReply = request,
                 )

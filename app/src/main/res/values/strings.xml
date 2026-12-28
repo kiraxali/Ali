@@ -6,7 +6,7 @@
     <string name="sign_in_feature_stream">Live streaming replies</string>
     <string name="sign_in_feature_media">Images &amp; documents</string>
     <string name="sign_in_feature_smooth">Smooth on every phone</string>
-    <string name="auth_logo_desc">Kira AI prism emblem</string>
+    <string name="auth_logo_desc">Kira AI frosted K sparkle emblem</string>
     <string name="auth_hero_desc">Kira AI translucent ribbon backdrop</string>
     <string name="menu_chats">Open conversations</string>
     <string name="new_chat">New chat</string>
@@ -70,4 +70,9 @@
     <string name="glass_blur_active">Liquid glass blur active on chrome</string>
     <string name="glass_fallback_active">Solid translucent fallback active</string>
     <string name="waiting_reply_hint">Waiting for Kira to finish…</string>
+    <string name="timing_sent">Sent %1$s</string>
+    <string name="timing_first_words">First words %1$s</string>
+    <string name="timing_done">Done %1$s</string>
+    <string name="timing_pending">…</string>
+    <string name="timing_fallback_badge">Fallback retry</string>
 </resources>

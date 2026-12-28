@@ -228,6 +228,34 @@ test("Owner can batch-create conversation and message, update message text, and 
     })
   );
 
+  // Optional reply timing fields on MODEL message allowed
+  await assertSucceeds(
+    convRef.collection("messages").doc("msg_timed").set(
+      validMessage(ALICE_UID, "conv_batch", created, {
+        role: "MODEL",
+        text: "Here is your summary.",
+        attachmentNames: [],
+        attachmentTypes: [],
+        attachmentSizesBytes: [],
+        requestSentMs: 18,
+        firstWordsMs: 1240,
+        totalMs: 3820,
+        retriedFallback: false,
+        modelUsed: "gemini-4-hydrogen",
+      })
+    )
+  );
+
+  // Out-of-range timing rejected
+  await assertFails(
+    convRef.collection("messages").doc("msg_bad_timing").set(
+      validMessage(ALICE_UID, "conv_batch", created, {
+        role: "MODEL",
+        requestSentMs: -1,
+      })
+    )
+  );
+
   // Orphaned message without parent conversation rejected
   await assertFails(
     aliceDb

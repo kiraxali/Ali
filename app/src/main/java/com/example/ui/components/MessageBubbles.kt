@@ -45,6 +45,8 @@ import com.example.R
 import com.example.data.AttachmentMeta
 import com.example.data.AttachmentType
 import com.example.data.ChatMessage
+import com.example.data.ReplyTimings
+import com.example.data.formatDurationMs
 import com.example.data.formatFileSize
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -144,6 +146,7 @@ fun AssistantMessageBubble(
     text: String,
     isStreaming: Boolean,
     allowAnimations: Boolean,
+    timings: ReplyTimings? = null,
     onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -180,6 +183,14 @@ fun AssistantMessageBubble(
                 }
             }
 
+            if (timings != null) {
+                ReplyTimingsRow(
+                    timings = timings,
+                    isStreaming = isStreaming,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+
             if (!isStreaming && text.isNotBlank()) {
                 Row(
                     modifier = Modifier.padding(top = 2.dp),
@@ -200,6 +211,69 @@ fun AssistantMessageBubble(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReplyTimingsRow(
+    timings: ReplyTimings,
+    isStreaming: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val pendingText = stringResource(R.string.timing_pending)
+    val sentText = timings.requestSentMs?.let { formatDurationMs(it) } ?: pendingText
+    val firstWordsText = timings.firstWordsMs?.let { formatDurationMs(it) } ?: pendingText
+    val doneText = timings.totalMs?.let { formatDurationMs(it) } ?: if (isStreaming) pendingText else "—"
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.testTag("reply_timings_row"),
+    ) {
+        TimingPill(label = stringResource(R.string.timing_sent, sentText))
+        TimingPill(label = stringResource(R.string.timing_first_words, firstWordsText))
+        TimingPill(label = stringResource(R.string.timing_done, doneText))
+        if (timings.retriedFallback) {
+            TimingPill(
+                label = stringResource(R.string.timing_fallback_badge),
+                highlighted = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimingPill(
+    label: String,
+    highlighted: Boolean = false,
+) {
+    val bgColor = if (highlighted) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+    }
+    val borderColor = if (highlighted) {
+        MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
+    val textColor = if (highlighted) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = textColor,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .border(width = 0.75.dp, color = borderColor, shape = RoundedCornerShape(8.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+    )
 }
 
 @Composable

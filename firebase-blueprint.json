@@ -75,6 +75,26 @@
           "type": "array",
           "description": "Compressed payload sizes in bytes matching attachmentNames."
         },
+        "requestSentMs": {
+          "type": "integer",
+          "description": "Optional monotonic elapsed ms from Send tap until request dispatch to Firebase AI Logic (0-600000)."
+        },
+        "firstWordsMs": {
+          "type": "integer",
+          "description": "Optional monotonic elapsed ms from Send tap until Gemini emits the first visible text token (0-600000)."
+        },
+        "totalMs": {
+          "type": "integer",
+          "description": "Optional monotonic elapsed ms from Send tap until reply streaming finishes (0-600000)."
+        },
+        "retriedFallback": {
+          "type": "boolean",
+          "description": "Optional flag indicating automatic failover to the fallback model occurred."
+        },
+        "modelUsed": {
+          "type": "string",
+          "description": "Optional Gemini model identifier that produced the reply (max 64 chars)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
