@@ -1,0 +1,116 @@
+{
+  "entities": {
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Metadata summary for a user-owned Kira AI chat conversation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the conversation owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short display title derived from the first user prompt (1-120 chars)."
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "description": "Truncated snippet of the latest message (0-200 chars)."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Count of persisted messages in this conversation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "lastMessagePreview",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single persisted user or assistant message inside a conversation. Raw attachment bytes are never stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Denormalized Firebase Auth UID of the message owner."
+        },
+        "conversationId": {
+          "type": "string",
+          "description": "Identifier of the parent conversation document."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["USER", "MODEL"],
+          "description": "Speaker role for the message."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body text (up to 30000 chars)."
+        },
+        "attachmentNames": {
+          "type": "array",
+          "description": "Display names of up to 5 attached images or documents."
+        },
+        "attachmentTypes": {
+          "type": "array",
+          "description": "Types matching attachmentNames: IMAGE or DOCUMENT."
+        },
+        "attachmentSizesBytes": {
+          "type": "array",
+          "description": "Compressed payload sizes in bytes matching attachmentNames."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "conversationId",
+        "role",
+        "text",
+        "attachmentNames",
+        "attachmentTypes",
+        "attachmentSizesBytes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": {
+        "$ref": "#/entities/Conversation"
+      },
+      "description": "User-scoped chat conversation threads."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/ChatMessage"
+      },
+      "description": "User-scoped messages inside a conversation thread."
+    }
+  }
+}

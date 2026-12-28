@@ -1,0 +1,6 @@
+{
+  "name": "Kira AI",
+  "description": "Fast, multimodal AI chat assistant with Google sign-in, streaming replies, and image and document uploads.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
