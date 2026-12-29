@@ -180,9 +180,16 @@ class ChatViewModel(
             _state.update { it.copy(errorBanner = "You can attach up to 5 files per message.") }
             return
         }
+        val appContext = context.applicationContext
+        val grantContext = context
         viewModelScope.launch {
             _state.update { it.copy(isProcessingAttachment = true, errorBanner = null) }
-            when (val result = MediaProcessor.processImage(context.applicationContext, uri, performance)) {
+            val result = try {
+                MediaProcessor.processImage(grantContext, uri, performance)
+            } catch (_: Exception) {
+                MediaProcessor.processImage(appContext, uri, performance)
+            }
+            when (result) {
                 is MediaResult.Success -> appendValidatedAttachment(result.attachment)
                 is MediaResult.Error -> _state.update {
                     it.copy(isProcessingAttachment = false, errorBanner = result.message)
@@ -197,9 +204,16 @@ class ChatViewModel(
             _state.update { it.copy(errorBanner = "You can attach up to 5 files per message.") }
             return
         }
+        val appContext = context.applicationContext
+        val grantContext = context
         viewModelScope.launch {
             _state.update { it.copy(isProcessingAttachment = true, errorBanner = null) }
-            when (val result = MediaProcessor.processDocument(context.applicationContext, uri)) {
+            val result = try {
+                MediaProcessor.processDocument(grantContext, uri)
+            } catch (_: Exception) {
+                MediaProcessor.processDocument(appContext, uri)
+            }
+            when (result) {
                 is MediaResult.Success -> appendValidatedAttachment(result.attachment)
                 is MediaResult.Error -> _state.update {
                     it.copy(isProcessingAttachment = false, errorBanner = result.message)

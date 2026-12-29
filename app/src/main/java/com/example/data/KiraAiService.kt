@@ -24,13 +24,13 @@ import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TAG = "KiraAiService"
-private const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
-private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
+private const val PRIMARY_MODEL_NAME = "gemini-3.5-flash-lite"
+private const val FALLBACK_MODEL_NAME = "gemini-4-hydrogen"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
-private const val TEXT_FIRST_TOKEN_TIMEOUT_MS = 10_000L
-private const val MULTIMODAL_FIRST_TOKEN_TIMEOUT_MS = 18_000L
-private const val STREAM_BATCH_INTERVAL_MS = 45L
+private const val TEXT_FIRST_TOKEN_TIMEOUT_MS = 8_000L
+private const val MULTIMODAL_FIRST_TOKEN_TIMEOUT_MS = 15_000L
+private const val STREAM_BATCH_INTERVAL_MS = 24L
 private const val MAX_TEXT_DOC_CHARS = 100_000
 
 // Keep recent context snappy so prefill latency doesn't balloon on long threads.
@@ -79,12 +79,13 @@ class KiraAiService {
         )
 
     private val primaryModel: GenerativeModel by lazy {
-        // gemini-4-hydrogen defaults to HIGH and rejects MINIMAL with HTTP 400; LOW keeps latency crisp.
-        createModel(modelName = PRIMARY_MODEL_NAME, level = ThinkingLevel.LOW)
+        // Ultra-fast interactive chat & multimodal model (~1s replies measured on device).
+        createModel(modelName = PRIMARY_MODEL_NAME, level = ThinkingLevel.MINIMAL)
     }
 
     private val fallbackModel: GenerativeModel by lazy {
-        createModel(modelName = FALLBACK_MODEL_NAME, level = ThinkingLevel.MINIMAL)
+        // gemini-4-hydrogen defaults to HIGH and rejects MINIMAL with HTTP 400; LOW keeps failover crisp.
+        createModel(modelName = FALLBACK_MODEL_NAME, level = ThinkingLevel.LOW)
     }
 
     /**
