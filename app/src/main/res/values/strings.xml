@@ -67,12 +67,19 @@
     <string name="theme_light_desc">Bright frosted glass</string>
     <string name="theme_dark_desc">Midnight liquid glass</string>
     <string name="theme_system_desc">Follow your phone setting</string>
-    <string name="glass_blur_active">Liquid glass blur active on chrome</string>
-    <string name="glass_fallback_active">Solid translucent fallback active</string>
+    <string name="glass_blur_active">Shared frosted glass active</string>
+    <string name="glass_fallback_active">Solid panels active (no blur)</string>
     <string name="waiting_reply_hint">Waiting for Kira to finish…</string>
     <string name="timing_sent">Sent %1$s</string>
     <string name="timing_first_words">First words %1$s</string>
     <string name="timing_done">Done %1$s</string>
     <string name="timing_pending">…</string>
     <string name="timing_fallback_badge">Fallback retry</string>
+    <string name="about_section_title">About</string>
+    <string name="about_description">A calm, fast multimodal AI assistant for everyday questions, images, and documents.</string>
+    <string name="about_developer">Developer: Ali</string>
+    <string name="about_version_label">Version</string>
+    <string name="about_build_label">Build</string>
+    <string name="debug_show_timings_title">Show reply timings</string>
+    <string name="debug_show_timings_subtitle">Debug only — hidden from normal users</string>
 </resources>

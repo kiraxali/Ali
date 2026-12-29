@@ -129,6 +129,9 @@ private fun KiraAppRoot() {
                         onThemeModeChange = { mode ->
                             scope.launch { prefsRepo.setThemeMode(mode) }
                         },
+                        onShowDebugTimingsChange = { enabled ->
+                            scope.launch { prefsRepo.setShowDebugTimings(enabled) }
+                        },
                         onSignOut = {
                             signOutUser(
                                 credentialManager = credentialManager,
@@ -146,6 +149,7 @@ private fun KiraAppRoot() {
                         user = user,
                         viewModel = chatViewModel,
                         resolvedPerformance = resolvedPerformance,
+                        showReplyTimings = BuildConfig.DEBUG && preferences.showDebugTimings,
                         onOpenSettings = { showSettings = true },
                     )
                 }

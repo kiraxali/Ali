@@ -61,10 +61,11 @@ fun ConversationsDrawerContent(
     ModalDrawerSheet(
         drawerContainerColor = Color.Transparent,
         drawerTonalElevation = 0.dp,
+        windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         modifier = Modifier.width(308.dp),
     ) {
         LiquidGlassPanel(
-            shape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp),
+            shape = KiraGlassStyle.DrawerShape,
             allowBlur = allowBlur,
             modifier = Modifier
                 .fillMaxWidth()

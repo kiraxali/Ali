@@ -6,6 +6,9 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -66,8 +69,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -86,6 +91,7 @@ import com.example.ui.components.AssistantMessageBubble
 import com.example.ui.components.AttachMediaSheet
 import com.example.ui.components.ChatComposerBar
 import com.example.ui.components.ConversationsDrawerContent
+import com.example.ui.components.KiraGlassStyle
 import com.example.ui.components.KiraLogoMark
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.LiquidGlassPanel
@@ -100,6 +106,7 @@ fun ChatScreen(
     user: FirebaseUser?,
     viewModel: ChatViewModel,
     resolvedPerformance: ResolvedPerformance,
+    showReplyTimings: Boolean = false,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -162,8 +169,32 @@ fun ChatScreen(
         }
     }
 
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDrawerOpen = drawerState.targetValue == DrawerValue.Open || drawerState.isOpen
+    val targetBackdropBlur = if (resolvedPerformance.allowBlur && isDrawerOpen) {
+        KiraGlassStyle.DrawerBackdropBlurRadius
+    } else {
+        0.dp
+    }
+    val targetScrimAlpha = if (isDrawerOpen) {
+        if (isDark) KiraGlassStyle.DrawerScrimAlphaDark else KiraGlassStyle.DrawerScrimAlphaLight
+    } else {
+        0f
+    }
+    val drawerBackdropBlur by animateDpAsState(
+        targetValue = targetBackdropBlur,
+        animationSpec = tween(durationMillis = if (resolvedPerformance.allowAnimations) 220 else 0),
+        label = "drawer_backdrop_blur",
+    )
+    val drawerScrimAlpha by animateFloatAsState(
+        targetValue = targetScrimAlpha,
+        animationSpec = tween(durationMillis = if (resolvedPerformance.allowAnimations) 220 else 0),
+        label = "drawer_scrim_alpha",
+    )
+
     ModalNavigationDrawer(
         drawerState = drawerState,
+        scrimColor = Color.Transparent,
         drawerContent = {
             ConversationsDrawerContent(
                 user = user,
@@ -190,13 +221,25 @@ fun ChatScreen(
         modifier = modifier,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Soft luminous gradient backdrop behind frosted glass chrome (no blur on messages)
-            LiquidGlassBackdrop(allowBlur = resolvedPerformance.allowBlur)
+            // Whole chat screen blurs & dims while the side menu is open; stays 100% sharp when closed.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (drawerBackdropBlur > 0.dp) {
+                            Modifier.blur(drawerBackdropBlur)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                // Soft luminous gradient backdrop behind frosted glass chrome (no blur on messages)
+                LiquidGlassBackdrop(allowBlur = resolvedPerformance.allowBlur)
 
-            Scaffold(
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                containerColor = Color.Transparent,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
+                Scaffold(
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    containerColor = Color.Transparent,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     ChatComposerBar(
                         draft = chatState.composerDraft,
@@ -307,7 +350,7 @@ fun ChatScreen(
                                             text = message.text,
                                             isStreaming = false,
                                             allowAnimations = resolvedPerformance.allowAnimations,
-                                            timings = message.replyTimings,
+                                            timings = if (showReplyTimings) message.replyTimings else null,
                                             onCopy = copyToClipboard,
                                         )
                                     }
@@ -322,7 +365,7 @@ fun ChatScreen(
                                             text = chatState.streamingText.orEmpty(),
                                             isStreaming = true,
                                             allowAnimations = resolvedPerformance.allowAnimations,
-                                            timings = chatState.streamingTimings,
+                                            timings = if (showReplyTimings) chatState.streamingTimings else null,
                                             onCopy = copyToClipboard,
                                         )
                                     }
@@ -362,6 +405,14 @@ fun ChatScreen(
                     }
                 }
             }
+            }
+            if (drawerScrimAlpha > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = drawerScrimAlpha)),
+                )
+            }
         }
     }
 
@@ -391,7 +442,7 @@ private fun ChatTopBar(
     onOpenSettings: () -> Unit,
 ) {
     LiquidGlassPanel(
-        shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
+        shape = KiraGlassStyle.TopBarShape,
         allowBlur = allowBlur,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -483,7 +534,7 @@ private fun ErrorBanner(
     onDismiss: () -> Unit,
 ) {
     LiquidGlassPanel(
-        shape = RoundedCornerShape(16.dp),
+        shape = KiraGlassStyle.CardShape,
         allowBlur = allowBlur,
         modifier = Modifier
             .fillMaxWidth()

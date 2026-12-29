@@ -6,7 +6,6 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,20 +31,24 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -55,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.UserPreferences
+import com.example.ui.components.KiraGlassStyle
+import com.example.ui.components.KiraLogoMark
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.LiquidGlassPanel
 import com.example.ui.components.UserAvatar
@@ -71,6 +76,7 @@ fun SettingsScreen(
     resolvedPerformance: ResolvedPerformance,
     onPerformanceModeChange: (PerformanceMode) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onShowDebugTimingsChange: (Boolean) -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -87,9 +93,9 @@ fun SettingsScreen(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Floating liquid glass top bar
+            // Shared liquid glass top bar
             LiquidGlassPanel(
-                shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
+                shape = KiraGlassStyle.TopBarShape,
                 allowBlur = resolvedPerformance.allowBlur,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -130,7 +136,7 @@ fun SettingsScreen(
             ) {
                 // Account card
                 LiquidGlassPanel(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = KiraGlassStyle.CardShape,
                     allowBlur = resolvedPerformance.allowBlur,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -163,7 +169,7 @@ fun SettingsScreen(
 
                 // Theme card (Light / Dark / System default)
                 LiquidGlassPanel(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = KiraGlassStyle.CardShape,
                     allowBlur = resolvedPerformance.allowBlur,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -212,7 +218,7 @@ fun SettingsScreen(
 
                 // Performance & Blur fallback card
                 LiquidGlassPanel(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = KiraGlassStyle.CardShape,
                     allowBlur = resolvedPerformance.allowBlur,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -271,58 +277,155 @@ fun SettingsScreen(
                     }
                 }
 
-                // Debug App Check Token (debug builds only)
-                if (BuildConfig.DEBUG) {
-                    val debugToken = getAppCheckDebugToken(context)
-                    if (!debugToken.isNullOrBlank()) {
-                        LiquidGlassPanel(
-                            shape = RoundedCornerShape(22.dp),
-                            allowBlur = resolvedPerformance.allowBlur,
+                // About card (Version & Build read from BuildConfig)
+                LiquidGlassPanel(
+                    shape = KiraGlassStyle.CardShape,
+                    allowBlur = resolvedPerformance.allowBlur,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_about_card"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.about_section_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            KiraLogoMark(size = 52.dp, cornerRadius = 15.dp)
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(R.string.about_developer),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.about_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+
+                        AboutSpecRow(
+                            label = stringResource(R.string.about_version_label),
+                            value = BuildConfig.VERSION_NAME,
+                        )
+                        AboutSpecRow(
+                            label = stringResource(R.string.about_build_label),
+                            value = BuildConfig.VERSION_CODE.toString(),
+                        )
+                    }
+                }
+
+                // Debug-only diagnostics (never shown in release builds for normal users)
+                if (BuildConfig.DEBUG) {
+                    LiquidGlassPanel(
+                        shape = KiraGlassStyle.CardShape,
+                        allowBlur = resolvedPerformance.allowBlur,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "App Check Debug Token",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = stringResource(R.string.debug_show_timings_title),
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = debugToken,
+                                        text = stringResource(R.string.debug_show_timings_subtitle),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        clipboard?.setPrimaryClip(ClipData.newPlainText("App Check Debug Token", debugToken))
-                                        Toast.makeText(context, "Debug token copied", Toast.LENGTH_SHORT).show()
-                                    },
-                                    modifier = Modifier.testTag("copy_app_check_token_button"),
+                                Switch(
+                                    checked = preferences.showDebugTimings,
+                                    onCheckedChange = onShowDebugTimingsChange,
+                                    modifier = Modifier.testTag("debug_show_timings_switch"),
+                                )
+                            }
+
+                            val debugToken = getAppCheckDebugToken(context)
+                            if (!debugToken.isNullOrBlank()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ContentCopy,
-                                        contentDescription = "Copy App Check debug token",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "App Check Debug Token",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = debugToken,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            clipboard?.setPrimaryClip(ClipData.newPlainText("App Check Debug Token", debugToken))
+                                            Toast.makeText(context, "Debug token copied", Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier.testTag("copy_app_check_token_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ContentCopy,
+                                            contentDescription = "Copy App Check debug token",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Sign out panel
+                // Sign out panel (same shared glass style & corners)
                 LiquidGlassPanel(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = KiraGlassStyle.CardShape,
                     allowBlur = resolvedPerformance.allowBlur,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -366,6 +469,29 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun AboutSpecRow(
+    label: String,
+    value: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
 private fun ThemeOptionRow(
     icon: ImageVector,
     title: String,
@@ -377,12 +503,7 @@ private fun ThemeOptionRow(
     val bgColor = if (selected) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.35f)
-    }
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        Color.Transparent
     }
 
     Row(
@@ -391,9 +512,8 @@ private fun ThemeOptionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 11.dp)
             .testTag(testTag),
     ) {
         Box(

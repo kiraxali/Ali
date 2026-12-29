@@ -81,7 +81,7 @@ fun ChatComposerBar(
         (draft.isNotBlank() || pendingAttachments.isNotEmpty())
 
     LiquidGlassPanel(
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        shape = KiraGlassStyle.ComposerShape,
         allowBlur = allowBlur,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -131,13 +131,8 @@ fun ChatComposerBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.56f))
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(26.dp),
-                    )
+                    .clip(RoundedCornerShape(KiraGlassStyle.CornerRadius))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.56f))
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
@@ -355,7 +350,7 @@ fun AttachMediaSheet(
         dragHandle = null,
     ) {
         LiquidGlassPanel(
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = KiraGlassStyle.ComposerShape,
             allowBlur = allowBlur,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -421,12 +416,7 @@ private fun AttachOptionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(18.dp),
-            )
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.52f))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag(testTag),
