@@ -4,10 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.example.BuildConfig
+import com.example.R
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
 private const val TAG = "AppCheckInit"
@@ -29,6 +32,29 @@ fun getAppCheckDebugToken(context: Context): String? {
         )
         prefs.getString(DEBUG_SECRET_KEY, null)?.takeIf { it.isNotBlank() }
     }.getOrNull()
+}
+
+/**
+ * Forces Firebase App Check to mint a fresh attestation token.
+ * Helps automatically recover from stale/expired cached tokens, and exposes the real
+ * underlying reCAPTCHA/provider failure reason when attestation fails.
+ */
+suspend fun forceRefreshAppCheckToken(): Result<String> {
+    return try {
+        val tokenResponse = FirebaseAppCheck.getInstance().getAppCheckToken(true).await()
+        val token = tokenResponse.token
+        if (token.isNotBlank()) {
+            Log.d(TAG, "Refreshed App Check token successfully.")
+            Result.success(token)
+        } else {
+            Result.failure(IllegalStateException("App Check returned an empty token."))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "App Check token refresh failed", e)
+        Result.failure(e)
+    }
 }
 
 fun configureAppCheck(context: Context, intent: Intent?) {
@@ -74,18 +100,17 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 "string",
                 context.packageName,
             )
-            if (resId != 0) {
-                val siteKey = context.getString(resId)
-                if (siteKey.isNotBlank()) {
-                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                        RecaptchaAppCheckProviderFactory.getInstance(siteKey),
-                    )
-                    Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
-                } else {
-                    Log.e(TAG, "recaptcha_site_key resource string is blank.")
-                }
+            val siteKey = when {
+                resId != 0 -> context.getString(resId)
+                else -> runCatching { context.getString(R.string.recaptcha_site_key) }.getOrDefault("")
+            }
+            if (siteKey.isNotBlank()) {
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    RecaptchaAppCheckProviderFactory.getInstance(siteKey),
+                )
+                Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
             } else {
-                Log.e(TAG, "recaptcha_site_key string resource not found in package.")
+                Log.e(TAG, "recaptcha_site_key string resource is blank or missing.")
             }
         }
     } catch (e: Exception) {

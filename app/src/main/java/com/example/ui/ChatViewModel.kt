@@ -17,6 +17,7 @@ import com.example.data.MessageRole
 import com.example.data.PendingAttachment
 import com.example.data.ReplyTimings
 import com.example.util.ResolvedPerformance
+import com.example.util.forceRefreshAppCheckToken
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -380,10 +381,18 @@ class ChatViewModel(
         }
     }
 
+    private fun isAppCheckError(e: Throwable): Boolean {
+        val message = e.message.orEmpty()
+        val causeMessage = e.cause?.message.orEmpty()
+        return message.contains("app check", ignoreCase = true) ||
+            causeMessage.contains("app check", ignoreCase = true)
+    }
+
     private suspend fun executeReplyStream(
         request: FailedReplyRequest,
         requestStartMs: Long,
         userSaveJob: Job?,
+        allowAppCheckRefresh: Boolean = true,
     ) {
         try {
             val result = aiService.streamReply(
@@ -502,14 +511,52 @@ class ChatViewModel(
             }
             throw e
         } catch (e: Exception) {
+            if (allowAppCheckRefresh && isAppCheckError(e)) {
+                Log.w(TAG, "App Check rejected request; forcing a fresh token and retrying once.", e)
+                val refreshResult = forceRefreshAppCheckToken()
+                if (refreshResult.isSuccess) {
+                    executeReplyStream(
+                        request = request,
+                        requestStartMs = requestStartMs,
+                        userSaveJob = userSaveJob,
+                        allowAppCheckRefresh = false,
+                    )
+                    return
+                }
+                val refreshError = refreshResult.exceptionOrNull()?.localizedMessage
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Could not refresh App Check token."
+                val baseError = e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Firebase App Check token is invalid."
+                Log.e(TAG, "App Check refresh failed after rejection: $refreshError")
+                _state.update {
+                    it.copy(
+                        isGenerating = false,
+                        streamingText = null,
+                        streamingMessageId = null,
+                        streamingTimings = null,
+                        errorBanner = "$baseError ($refreshError)",
+                        failedReply = request,
+                    )
+                }
+                return
+            }
+
             Log.e(TAG, "AI streaming failed", e)
+            val bannerMessage = if (isAppCheckError(e)) {
+                val baseError = e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Firebase App Check token is invalid."
+                "$baseError Token refresh succeeded, so check reCAPTCHA Enterprise and SHA fingerprints in Firebase Console."
+            } else {
+                e.localizedMessage ?: "Reply failed. Tap Retry to try again."
+            }
             _state.update {
                 it.copy(
                     isGenerating = false,
                     streamingText = null,
                     streamingMessageId = null,
                     streamingTimings = null,
-                    errorBanner = e.localizedMessage ?: "Reply failed. Tap Retry to try again.",
+                    errorBanner = bannerMessage,
                     failedReply = request,
                 )
             }
